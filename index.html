@@ -279,8 +279,8 @@
         <div id="view-batch" class="tab-content space-y-6">
             <div class="bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm p-6 text-center transition-colors">
                 
-                <div class="border-2 border-dashed border-slate-300 dark:border-slate-600 rounded-xl p-10 cursor-pointer hover:border-blue-400 dark:hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-slate-700/50 transition-colors mb-6" onclick="document.getElementById('fileInput').click()">
-                    <input type="file" id="fileInput" accept=".xlsx, .xls" class="hidden" onchange="handleFileSelect(event)">
+                <div id="batchDropZone" class="border-2 border-dashed border-slate-300 dark:border-slate-600 rounded-xl p-10 cursor-pointer hover:border-blue-400 dark:hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-slate-700/50 transition-colors mb-6" onclick="document.getElementById('fileInput').click()" ondragenter="handleBatchDrag(event, true)" ondragover="handleBatchDrag(event, true)" ondragleave="handleBatchDrag(event, false)" ondrop="handleFileDrop(event)">
+                    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileSelect(event)">
                     <div class="w-16 h-16 bg-blue-50 dark:bg-slate-700 rounded-full flex items-center justify-center mx-auto mb-4">
                         <svg class="w-8 h-8 text-blue-500 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
                     </div>
@@ -541,6 +541,8 @@
         let currentSingleData = [], singleRenderIndex = 0;
         const ITEMS_PER_PAGE = 30; 
         let pendingBatchData = null, batchSelectedHeaders = [], currentBatchResult = [];
+        let lastSuccessfulSyncAt = 0;
+        const BATCH_REFRESH_MAX_AGE = 30 * 60 * 1000; // Refresh Batch Lookup jika database lebih lama dari 30 menit
 
         // --- IDLE TIMER SYSTEM (30 Menit) ---
         let idleTimeout;
@@ -588,7 +590,7 @@
             loader.classList.remove('hidden');
             loader.style.opacity = '1';
             
-            document.getElementById('syncSpinner').outerHTML = `<div class="spinner-small text-blue-600 dark:text-blue-400" id="syncSpinner"></div>`;
+            document.getElementById('syncSpinner').className = "spinner-small text-blue-600 dark:text-blue-400"; document.getElementById('syncSpinner').innerHTML = '';
             document.getElementById('syncTitle').innerText = isAutoRefresh ? "Auto-Refresh Data..." : "Menyinkronkan Database...";
             document.getElementById('syncTitle').className = "text-xs font-bold text-slate-700 dark:text-slate-200";
             document.getElementById('syncDesc').innerText = "Sedang diproses - mohon ditunggu";
@@ -613,10 +615,11 @@
 
                 processRawData(resMain.data);
                 processOrinData(resOrin.data);
+                lastSuccessfulSyncAt = Date.now();
                 
                 renderBatchCheckboxes();
                 
-                document.getElementById('syncSpinner').outerHTML = `<svg class="w-5 h-5 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>`;
+                document.getElementById('syncSpinner').innerHTML = `<svg class="w-5 h-5 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>`;
                 document.getElementById('syncTitle').innerText = isAutoRefresh ? "Auto-Refresh Selesai!" : "Data Siap!";
                 document.getElementById('syncTitle').className = "text-xs font-bold text-emerald-600 dark:text-emerald-400";
                 document.getElementById('syncDesc').innerText = "Database berhasil diperbarui";
@@ -631,7 +634,7 @@
                 resetIdleTimer();
                 return true;
             } catch (error) {
-                document.getElementById('syncSpinner').outerHTML = `<svg class="w-5 h-5 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>`;
+                document.getElementById('syncSpinner').innerHTML = `<svg class="w-5 h-5 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>`;
                 document.getElementById('syncTitle').innerText = "Gagal Sinkronisasi";
                 document.getElementById('syncTitle').className = "text-xs font-bold text-rose-600 dark:text-rose-400";
                 setTimeout(() => {
@@ -688,13 +691,13 @@
                 const hargaGP1 = parsePrice(row[keys[20]]);
                 const hargaGP2 = parsePrice(row[keys[21]]);
                 const hargaGP3 = parsePrice(row[keys[22]]);
-                const statusBuku = String(row[keys[19]] ?? '').trim() || '-'; // Kolom T = Status Buku
                 const rack = String(row[keys[25]] ?? '').trim();
+                const statusBuku = String(row[keys[19]] ?? '').trim() || '-';
                 const stok = parseInt(row[keys[keys.length - 1]], 10) || 0;
 
                 const itemObj = { 
                     id, judul, pengarang, edisi, isbn, tahun_terbit, 
-                    kategori, subTipe, gol, hargaGP1, hargaGP2, hargaGP3, rack, stok, statusBuku, rawRow: row 
+                    kategori, subTipe, gol, hargaGP1, hargaGP2, hargaGP3, rack, statusBuku, stok, rawRow: row 
                 };
                 
                 allData.push(itemObj);
@@ -872,10 +875,7 @@
                                     <div>ID ITEM ${item.id}</div>
                                     <div>RACK ${item.rack || '-'}</div>
                                     ${item.idOrin ? `<div class="text-blue-500 dark:text-blue-400 font-semibold">ID ORIN ${item.idOrin.toUpperCase()}</div>` : ''}
-                                    <div class="mt-1 inline-flex items-center gap-1.5">
-                                        <span class="font-semibold text-slate-500 dark:text-slate-400">STATUS BUKU</span>
-                                        <span class="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 font-bold border border-blue-100 dark:border-blue-800">${item.statusBuku || '-'}</span>
-                                    </div>
+                                    <div class="text-blue-600 dark:text-blue-400 font-semibold">STATUS BUKU <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-900/30">${item.statusBuku || '-'}</span></div>
                                 </div>
                                 <div class="text-right flex-shrink-0">
                                     <div class="space-y-0.5 text-[10px] sm:text-xs">
@@ -920,34 +920,110 @@
             container.innerHTML = html;
         }
 
-        function handleFileSelect(e) {
-            const files = e.target.files;
-            if(!files || files.length === 0) return;
-            const file = files[0];
-            
-            document.getElementById('fileStatusText').innerHTML = `<span class="text-emerald-600 dark:text-emerald-400">${file.name}</span> terpilih`;
-            
+        function handleBatchDrag(event, active) {
+            event.preventDefault();
+            event.stopPropagation();
+            const zone = document.getElementById('batchDropZone');
+            if (zone) {
+                zone.classList.toggle('border-blue-500', active);
+                zone.classList.toggle('bg-blue-50', active);
+                zone.classList.toggle('dark:bg-slate-700', active);
+            }
+        }
+
+        function handleFileDrop(event) {
+            event.preventDefault();
+            event.stopPropagation();
+            handleBatchDrag(event, false);
+            const files = event.dataTransfer && event.dataTransfer.files;
+            if (files && files.length) loadBatchFile(files[0]);
+        }
+
+        function handleFileSelect(event) {
+            const files = event.target.files;
+            if (files && files.length) loadBatchFile(files[0]);
+            // Memungkinkan memilih ulang file yang sama.
+            event.target.value = '';
+        }
+
+        function loadBatchFile(file) {
+            const name = String(file.name || '').toLowerCase();
+            if (!/\.(xlsx|xls|csv)$/.test(name)) {
+                alert('Format file tidak didukung. Gunakan Excel (.xlsx/.xls) atau CSV (.csv).');
+                return;
+            }
+            if (file.size > 25 * 1024 * 1024) {
+                alert('Ukuran file terlalu besar. Maksimal 25 MB.');
+                return;
+            }
+
+            const status = document.getElementById('fileStatusText');
+            status.textContent = 'Membaca ' + file.name + '...';
+            pendingBatchData = null;
+            currentBatchResult = [];
+            document.getElementById('batchResultArea').classList.add('hidden');
+
             const reader = new FileReader();
-            reader.onload = e => {
-                const data = new Uint8Array(e.target.result);
-                const workbook = XLSX.read(data, {type: 'array'});
-                const sheet = workbook.Sheets[workbook.SheetNames[0]];
-                pendingBatchData = XLSX.utils.sheet_to_json(sheet, {header: 1}); 
-                
-                document.getElementById('batchResultArea').classList.add('hidden');
+            reader.onload = event => {
+                try {
+                    const data = new Uint8Array(event.target.result);
+                    const workbook = XLSX.read(data, {type: 'array'});
+                    if (!workbook.SheetNames || !workbook.SheetNames.length) {
+                        throw new Error('Workbook tidak memiliki sheet.');
+                    }
+                    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const rows = XLSX.utils.sheet_to_json(sheet, {header: 1, defval: ''});
+                    const usableRows = rows.filter(row => row.some(cell => String(cell ?? '').trim() !== ''));
+                    if (!usableRows.length) throw new Error('File tidak berisi data pada sheet pertama.');
+
+                    pendingBatchData = rows;
+                    status.innerHTML = '';
+                    const label = document.createElement('span');
+                    label.className = 'text-emerald-600 dark:text-emerald-400';
+                    label.textContent = file.name;
+                    status.append(label, document.createTextNode(' siap · ' + usableRows.length.toLocaleString('id-ID') + ' baris terbaca'));
+                } catch (error) {
+                    pendingBatchData = null;
+                    status.textContent = 'Gagal membaca file: ' + (error.message || 'Format file tidak valid');
+                    alert('Gagal membaca file Excel/CSV. Pastikan file tidak rusak dan coba simpan ulang.\nDetail: ' + (error.message || error));
+                }
+            };
+            reader.onerror = () => {
+                pendingBatchData = null;
+                status.textContent = 'Gagal membaca file. Silakan coba lagi.';
+                alert('File tidak dapat dibaca oleh browser.');
             };
             reader.readAsArrayBuffer(file);
         }
 
         async function executeBatchProcess() {
+            try {
+                await executeBatchProcessCore();
+            } catch (error) {
+                console.error('Batch Lookup gagal:', error);
+                document.getElementById('batchResultArea').classList.add('hidden');
+                alert('Batch Lookup gagal diproses. Periksa format/header file dan koneksi database, lalu coba lagi.\\nDetail: ' + (error && error.message ? error.message : error));
+            }
+        }
+
+        async function executeBatchProcessCore() {
             if(!pendingBatchData || pendingBatchData.length === 0) return alert("File Excel kosong atau belum dipilih!");
-            // Simpan pilihan kolom, lalu paksa tarik ulang database terbaru sebelum pencocokan.
-            const selectedBeforeSync = Array.from(document.querySelectorAll('.batch-col-cb:checked')).map(cb => cb.value);
-            const synced = await syncData(true);
-            if (!synced || allData.length === 0) return alert("Database terbaru gagal disinkronkan. Batch Lookup dibatalkan agar tidak memakai data lama.");
-            document.querySelectorAll('.batch-col-cb').forEach(cb => {
-                cb.checked = selectedBeforeSync.includes(cb.value);
-            });
+            // Refresh hanya jika database belum tersedia atau sinkronisasi terakhir sudah lebih dari 30 menit.
+            const databaseAge = lastSuccessfulSyncAt ? Date.now() - lastSuccessfulSyncAt : Infinity;
+            const needsRefresh = allData.length === 0 || databaseAge >= BATCH_REFRESH_MAX_AGE;
+            if (needsRefresh) {
+                const selectedBeforeSync = Array.from(document.querySelectorAll('.batch-col-cb:checked')).map(cb => cb.value);
+                const synced = await syncData(true);
+                if (!synced || allData.length === 0) {
+                    if (allData.length === 0 || !confirm("Pembaruan database gagal. Lanjutkan Batch Lookup menggunakan data terakhir yang tersedia?")) {
+                        return alert("Batch Lookup dibatalkan karena database belum berhasil diperbarui.");
+                    }
+                } else {
+                    document.querySelectorAll('.batch-col-cb').forEach(cb => {
+                        cb.checked = selectedBeforeSync.includes(cb.value);
+                    });
+                }
+            }
             const cbs = document.querySelectorAll('.batch-col-cb:checked');
             batchSelectedHeaders = Array.from(cbs).map(cb => cb.value);
             if(batchSelectedHeaders.length === 0) return alert("Pilih minimal 1 kolom tambahan untuk ditarik!");
