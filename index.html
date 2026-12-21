@@ -689,6 +689,7 @@
                 const hargaGP2 = parsePrice(row[keys[21]]);
                 const hargaGP3 = parsePrice(row[keys[22]]);
                 const statusBuku = String(row[keys[19]] ?? '').trim() || '-'; // Kolom T = Status Buku
+                const rack = String(row[keys[25]] ?? '').trim();
                 const stok = parseInt(row[keys[keys.length - 1]], 10) || 0;
 
                 const itemObj = { 
