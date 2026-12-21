@@ -688,12 +688,12 @@
                 const hargaGP1 = parsePrice(row[keys[20]]);
                 const hargaGP2 = parsePrice(row[keys[21]]);
                 const hargaGP3 = parsePrice(row[keys[22]]);
-                const rack = String(row[keys[25]] ?? '').trim();
+                const statusBuku = String(row[keys[19]] ?? '').trim() || '-'; // Kolom T = Status Buku
                 const stok = parseInt(row[keys[keys.length - 1]], 10) || 0;
 
                 const itemObj = { 
                     id, judul, pengarang, edisi, isbn, tahun_terbit, 
-                    kategori, subTipe, gol, hargaGP1, hargaGP2, hargaGP3, rack, stok, rawRow: row 
+                    kategori, subTipe, gol, hargaGP1, hargaGP2, hargaGP3, rack, stok, statusBuku, rawRow: row 
                 };
                 
                 allData.push(itemObj);
@@ -871,6 +871,10 @@
                                     <div>ID ITEM ${item.id}</div>
                                     <div>RACK ${item.rack || '-'}</div>
                                     ${item.idOrin ? `<div class="text-blue-500 dark:text-blue-400 font-semibold">ID ORIN ${item.idOrin.toUpperCase()}</div>` : ''}
+                                    <div class="mt-1 inline-flex items-center gap-1.5">
+                                        <span class="font-semibold text-slate-500 dark:text-slate-400">STATUS BUKU</span>
+                                        <span class="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 font-bold border border-blue-100 dark:border-blue-800">${item.statusBuku || '-'}</span>
+                                    </div>
                                 </div>
                                 <div class="text-right flex-shrink-0">
                                     <div class="space-y-0.5 text-[10px] sm:text-xs">
